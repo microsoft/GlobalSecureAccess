@@ -47,11 +47,6 @@ const sidebars = {
       label: 'GSA Policy Workbench',
     },
     {
-      type: 'doc',
-      id: 'GSAFeatureUsageAnalysis',
-      label: 'GSA Feature Usage Analysis',
-    },
-    {
       type: 'category',
       label: 'Archives',
       collapsed: true,
