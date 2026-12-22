@@ -936,7 +936,7 @@ function renderSiteCard(group) {
                 </div>
                 <div class="detail-item" style="grid-column: span 2;">
                     <span class="detail-label">CPU</span>
-                    <span class="detail-value">${cpuPreset}</span>
+                    <span class="detail-value">${escapeHtml(cpuPreset)}</span>
                 </div>
             </div>
         </div>
