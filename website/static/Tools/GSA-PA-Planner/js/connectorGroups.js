@@ -383,7 +383,7 @@ class ConnectorGroupManager {
             totalServers: 0,
             totalApps: 0,
             regions: new Set(),
-            byRegion: {}
+            byRegion: Object.create(null)
         };
 
         this.connectorGroups.forEach(group => {
@@ -507,7 +507,7 @@ class ConnectorGroupManager {
                         apps: data.totalApps
                     };
                     return acc;
-                }, {})
+                }, Object.create(null))
             }
         };
 
