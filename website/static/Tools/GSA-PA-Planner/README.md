@@ -14,6 +14,17 @@ Open in any modern browser — no login, no install, no account required.
 
 **Or run it offline:** download this repository as a ZIP, extract it, and open `index.html` directly. Works with no internet connection.
 
+### Rendering security regression tests
+
+From the repository root, run `python -m http.server 8769 --bind 127.0.0.1`,
+then open <http://127.0.0.1:8769/tests/planner-xss.html>. All five tests must
+show `PASS`. The tests cover imported and stored planner values, edit/delete
+button IDs, update metadata, and download URL validation. No npm dependencies
+are required. Stop the local server with Ctrl+C when finished.
+
+Update metadata is displayed as plain text. Download links must be absolute
+HTTP(S) URLs; invalid or non-web URLs are logged and are not displayed as links.
+
 ---
 
 ## What does it do?

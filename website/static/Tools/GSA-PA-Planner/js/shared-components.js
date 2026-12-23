@@ -273,32 +273,63 @@ function showUpdateModal(updateInfo) {
                 <div class="version-comparison">
                     <div class="version-box">
                         <span class="version-label">Current</span>
-                        <span class="version-number">v${updateInfo.currentVersion}</span>
+                        <span class="version-number"></span>
                     </div>
                     <svg viewBox="0 0 24 24" width="32" fill="#0078d4">
                         <path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"/>
                     </svg>
                     <div class="version-box version-box-new">
                         <span class="version-label">Latest</span>
-                        <span class="version-number">v${updateInfo.latestVersion}</span>
+                        <span class="version-number"></span>
                     </div>
                 </div>
                 <div class="update-message">
-                    <p>${updateInfo.message}</p>
-                    ${updateInfo.releaseDate ? `<p class="release-date">Released: ${new Date(updateInfo.releaseDate).toLocaleDateString()}</p>` : ''}
+                    <p></p>
                 </div>
-                ${updateInfo.downloadUrl ? `
-                    <div class="update-actions">
-                        <a href="${updateInfo.downloadUrl}" class="btn-update" target="_blank">Download Update</a>
-                    </div>
-                ` : `
-                    <div class="update-note">
-                        <p>Contact your administrator for the latest version.</p>
-                    </div>
-                `}
+                <div class="update-note">
+                    <p>Contact your administrator for the latest version.</p>
+                </div>
             </div>
         </div>
     `;
+
+    modal.querySelector('.version-box .version-number').textContent = `v${updateInfo.currentVersion}`;
+    modal.querySelector('.version-box-new .version-number').textContent = `v${updateInfo.latestVersion}`;
+    modal.querySelector('.update-message p').textContent = updateInfo.message;
+
+    if (updateInfo.releaseDate) {
+        const releaseDate = document.createElement('p');
+        releaseDate.className = 'release-date';
+        releaseDate.textContent = `Released: ${new Date(updateInfo.releaseDate).toLocaleDateString()}`;
+        modal.querySelector('.update-message').appendChild(releaseDate);
+    }
+
+    if (updateInfo.downloadUrl) {
+        let downloadUrl;
+        try {
+            downloadUrl = new URL(updateInfo.downloadUrl);
+        } catch (error) {
+            if (!(error instanceof TypeError)) throw error;
+            console.warn('Invalid update download URL:', error.message);
+        }
+
+        if (downloadUrl) {
+            if (downloadUrl.protocol === 'https:' || downloadUrl.protocol === 'http:') {
+                const actions = document.createElement('div');
+                actions.className = 'update-actions';
+                const link = document.createElement('a');
+                link.href = downloadUrl.href;
+                link.className = 'btn-update';
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+                link.textContent = 'Download Update';
+                actions.appendChild(link);
+                modal.querySelector('.update-note').replaceWith(actions);
+            } else {
+                console.warn('Blocked update download URL with unsupported protocol:', downloadUrl.protocol);
+            }
+        }
+    }
     
     document.body.appendChild(modal);
     

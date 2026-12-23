@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Planner XSS regression tests</title>
+</head>
+<body>
+    <h1>Planner XSS regression tests</h1>
+    <pre id="test-results">Running...</pre>
+    <div id="fixtures" hidden>
+        <table id="groupsTable"><tbody id="groupsTableBody"></tbody></table>
+        <div id="emptyState"></div>
+        <section id="resultsSection"><div id="resultsContainer"></div></section>
+    </div>
+    <script>
+        window.addEventListener('load', async () => {
+            const output = document.getElementById('test-results');
+            const results = [];
+            const storageKeys = [
+                'gsa-capacity-planner-connector-groups',
+                'gsa-capacity-planner-segments'
+            ];
+            const savedStorage = storageKeys.map(key => [key, localStorage.getItem(key)]);
+            const probe = '<b data-xss-probe="true">Untrusted & "quoted" text</b>';
+            let failures = 0;
+
+            function assert(condition, message) {
+                if (!condition) throw new Error(message);
+            }
+
+            function test(name, action) {
+                try {
+                    action();
+                    results.push(`PASS: ${name}`);
+                } catch (error) {
+                    failures++;
+                    results.push(`FAIL: ${name}: ${error.message}`);
+                }
+            }
+
+            function loadScript(name) {
+                return new Promise((resolve, reject) => {
+                    const script = document.createElement('script');
+                    script.src = `../website/static/Tools/GSA-PA-Planner/js/${name}`;
+                    script.onload = resolve;
+                    script.onerror = () => reject(new Error(`Unable to load ${name}`));
+                    document.head.appendChild(script);
+                });
+            }
+
+            try {
+                storageKeys.forEach(key => localStorage.removeItem(key));
+                window.schemaLoader = { getDefaultInputs: () => ({}) };
+                await loadScript('connectorGroups.js');
+                await loadScript('shared-components.js');
+                await loadScript('multi-site-app.js');
+
+                test('Update metadata is displayed as text, not markup', () => {
+                    showUpdateModal({
+                        currentVersion: probe,
+                        latestVersion: probe,
+                        message: probe,
+                        releaseDate: '2026-04-01',
+                        downloadUrl: 'https://example.test/download?name=" data-xss-probe="true'
+                    });
+                    const modal = document.querySelector('.update-modal-overlay');
+                    assert(!modal.querySelector('[data-xss-probe]'), 'Metadata created an HTML element or attribute');
+                    assert(modal.querySelector('.version-box .version-number').textContent === `v${probe}`, 'Current version text changed');
+                    assert(modal.querySelector('.version-box-new .version-number').textContent === `v${probe}`, 'Latest version text changed');
+                    assert(modal.querySelector('.update-message p').textContent === probe, 'Update message text changed');
+                    const link = modal.querySelector('.btn-update');
+                    assert(link && new URL(link.href).protocol === 'https:', 'HTTPS download link was lost');
+                    assert(link.relList.contains('noopener') && link.relList.contains('noreferrer'), 'Download link lacks opener protection');
+                });
+
+                test('Non-web and malformed download URLs are not rendered as links', () => {
+                    for (const downloadUrl of [
+                        'javascript:void(0)',
+                        'data:text/html,untrusted',
+                        'file:///untrusted',
+                        'not a URL'
+                    ]) {
+                        showUpdateModal({ currentVersion: '1.0', latestVersion: '2.0', message: 'Update', downloadUrl });
+                        const modal = document.querySelector('.update-modal-overlay');
+                        assert(!modal.querySelector('.btn-update'), `Unsafe link was rendered: ${downloadUrl}`);
+                        assert(modal.querySelector('.update-note'), 'Missing unavailable-download notice');
+                    }
+                });
+
+                test('HTTP links, absent links, and modal close behavior still work', () => {
+                    showUpdateModal({ currentVersion: '1.0', latestVersion: '2.0', message: 'Update', downloadUrl: 'http://example.test/download' });
+                    let modal = document.querySelector('.update-modal-overlay');
+                    assert(modal.querySelector('.btn-update').href === 'http://example.test/download', 'HTTP link changed');
+                    modal.querySelector('.update-modal-close').click();
+                    assert(!document.querySelector('.update-modal-overlay'), 'Close button did not close the modal');
+                    showUpdateModal({ currentVersion: '1.0', latestVersion: '2.0', message: 'Update' });
+                    modal = document.querySelector('.update-modal-overlay');
+                    assert(!modal.querySelector('.btn-update') && modal.querySelector('.update-note'), 'Absent-link behavior changed');
+                    modal.click();
+                    assert(!document.querySelector('.update-modal-overlay'), 'Overlay click did not close the modal');
+                });
+
+                test('Stored group values cannot become HTML or inline event code', () => {
+                    const id = `quoted'" ${probe}`;
+                    connectorGroupManager.connectorGroups = [new ConnectorGroup({
+                        id,
+                        name: probe,
+                        region: probe,
+                        location: probe,
+                        totalUsers: probe,
+                        serverConfig: { cpuPreset: probe },
+                        overrideServerConfig: true,
+                        results: { serversRequired: probe, limitingFactor: probe }
+                    })];
+                    renderGroupsTable();
+                    renderResults();
+                    const fixtures = document.getElementById('fixtures');
+                    assert(!fixtures.querySelector('[data-xss-probe]'), 'Stored data created markup');
+                    assert(!fixtures.querySelector('.action-buttons [onclick]'), 'Group ID is still embedded in inline event code');
+                    assert(fixtures.querySelector('.site-card-title').textContent === probe, 'Group name changed');
+                    assert(fixtures.querySelector('.site-card-location').textContent === probe, 'Location changed');
+                    assert(fixtures.querySelector('.server-count').textContent === probe, 'Server count was not treated as text');
+                    const edit = openGroupModal;
+                    const remove = openDeleteModal;
+                    let editedId;
+                    let removedId;
+                    try {
+                        openGroupModal = groupId => { editedId = groupId; };
+                        openDeleteModal = groupId => { removedId = groupId; };
+                        fixtures.querySelector('.btn-icon.edit').click();
+                        fixtures.querySelector('.btn-icon.delete').click();
+                        assert(editedId === id && removedId === id, 'Edit/delete did not receive the exact group ID');
+                    } finally {
+                        openGroupModal = edit;
+                        openDeleteModal = remove;
+                    }
+                });
+
+                test('Imported names, locations, regions and CPU labels remain plain text', () => {
+                    connectorGroupManager.importFromJSON(JSON.stringify({
+                        name: 'Imported test',
+                        sites: [{
+                            name: probe,
+                            region: probe,
+                            location: probe,
+                            numberOfApps: 4,
+                            workloadConfig: { expectedConcurrentUsers: 100, requestsPerUser: 2 },
+                            serverConfig: { cpuPreset: probe }
+                        }]
+                    }));
+                    const group = connectorGroupManager.getAllConnectorGroups()[0];
+                    group.results = { serversRequired: 3, limitingFactor: 'CPU' };
+                    renderGroupsTable();
+                    renderResults();
+                    const fixtures = document.getElementById('fixtures');
+                    assert(!fixtures.querySelector('[data-xss-probe]'), 'Imported data created markup');
+                    assert(fixtures.querySelector('.site-card-title').textContent === probe, 'Imported name changed');
+                    assert(fixtures.querySelector('.site-card-location').textContent === probe, 'Imported location changed');
+                    assert(fixtures.querySelector('.site-card-details').textContent.includes(probe), 'CPU label was lost');
+                    assert(fixtures.querySelector('.server-count').textContent === '3', 'Normal server count changed');
+                    assert(fixtures.querySelector('.limiting-factor').textContent.trim() === 'CPU', 'Limiting factor changed');
+                    group.results.serversRequired = 0;
+                    renderGroupsTable();
+                    renderResults();
+                    assert(fixtures.querySelector('.server-count').textContent === '0', 'Zero server count was lost');
+                });
+            } catch (error) {
+                failures++;
+                results.push(`FAIL: Test setup: ${error.message}`);
+            } finally {
+                document.querySelector('.update-modal-overlay')?.remove();
+                for (const [key, value] of savedStorage) {
+                    if (value === null) localStorage.removeItem(key);
+                    else localStorage.setItem(key, value);
+                }
+                output.textContent = results.join('\n');
+                document.body.dataset.testStatus = failures ? 'failed' : 'passed';
+                document.title = `${failures ? 'FAIL' : 'PASS'}: Planner XSS regression tests`;
+            }
+        });
+    </script>
+</body>
+</html>

@@ -775,33 +775,33 @@ function renderGroupsTable() {
         const networkIO = group.results && group.results.networkResults
             ? group.results.networkResults.requestedWorkload.bandwidth.bandwidthGbps.toFixed(2) + ' Gbps'
             : '-';
-        const limitingClass = group.results ? group.results.limitingFactor.toLowerCase() : '';
+        const limitingClass = group.results ? escapeHtml(group.results.limitingFactor.toLowerCase()) : '';
         
         const serversDisplay = group.results && group.results.serversRequired < 2 
-            ? `${group.results.serversRequired} <span class="ha-note">(+1 for HA)</span>` 
-            : (group.results ? group.results.serversRequired : '-');
+            ? `${escapeHtml(group.results.serversRequired)} <span class="ha-note">(+1 for HA)</span>`
+            : (group.results ? escapeHtml(group.results.serversRequired) : '-');
         
         return `
             <tr>
                 <td><strong>${escapeHtml(group.name)}</strong></td>
                 <td>${escapeHtml(group.region)}</td>
                 <td>${escapeHtml(group.location)}</td>
-                <td>${networkIO}</td>
-                <td>${formatNumber(group.totalUsers || 0)}</td>
+                <td>${escapeHtml(networkIO)}</td>
+                <td>${escapeHtml(formatNumber(group.totalUsers || 0))}</td>
                 <td class="result-col"><strong>${serversDisplay}</strong></td>
                 <td class="result-col">
                     ${group.results 
-                        ? `<span class="limiting-factor ${limitingClass}">${group.results.limitingFactor}</span>` 
+                        ? `<span class="limiting-factor ${limitingClass}">${escapeHtml(group.results.limitingFactor)}</span>`
                         : '-'}
                 </td>
                 <td>
                     <div class="action-buttons">
-                        <button class="btn-icon edit" onclick="openGroupModal('${group.id}')" title="Edit">
+                        <button class="btn-icon edit" title="Edit">
                             <svg viewBox="0 0 24 24" width="18" height="18">
                                 <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>
                             </svg>
                         </button>
-                        <button class="btn-icon delete" onclick="openDeleteModal('${group.id}')" title="Delete">
+                        <button class="btn-icon delete" title="Delete">
                             <svg viewBox="0 0 24 24" width="18" height="18">
                                 <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>
                             </svg>
@@ -811,6 +811,15 @@ function renderGroupsTable() {
             </tr>
         `;
     }).join('');
+
+    tbody.querySelectorAll('.btn-icon.edit').forEach((button, index) => {
+        const groupId = groups[index].id;
+        button.addEventListener('click', () => openGroupModal(groupId));
+    });
+    tbody.querySelectorAll('.btn-icon.delete').forEach((button, index) => {
+        const groupId = groups[index].id;
+        button.addEventListener('click', () => openDeleteModal(groupId));
+    });
 }
 
 /**
@@ -880,8 +889,8 @@ function renderResults() {
                     </div>
                     <div class="region-stats">
                         <span>📍 ${data.groups.length} group${data.groups.length > 1 ? 's' : ''}</span>
-                        <span>👥 ${formatNumber(data.totalUsers)} users</span>
-                        <span>🖥️ ${data.totalServers} server${data.totalServers > 1 ? 's' : ''}</span>
+                        <span>👥 ${escapeHtml(formatNumber(data.totalUsers))} users</span>
+                        <span>🖥️ ${escapeHtml(data.totalServers)} server${data.totalServers > 1 ? 's' : ''}</span>
                     </div>
                 </div>
                 <div class="region-content" id="${regionId}-content">
@@ -895,7 +904,7 @@ function renderResults() {
 }
 
 function renderSiteCard(group) {
-    const limitingClass = group.results ? group.results.limitingFactor.toLowerCase() : '';
+    const limitingClass = group.results ? escapeHtml(group.results.limitingFactor.toLowerCase()) : '';
     const cpuPreset = group.overrideServerConfig && group.serverConfig?.cpuPreset 
         ? group.serverConfig.cpuPreset.split('(')[0].trim()
         : connectorGroupManager.globalConfig.cpuPreset.split('(')[0].trim();
@@ -908,7 +917,7 @@ function renderSiteCard(group) {
                     <div class="site-card-location">${escapeHtml(group.location)}</div>
                 </div>
                 <div class="site-card-servers">
-                    <div class="server-count">${group.results ? group.results.serversRequired : '-'}</div>
+                    <div class="server-count">${group.results ? escapeHtml(group.results.serversRequired) : '-'}</div>
                     <div class="server-label">Servers</div>
                     ${group.results && group.results.serversRequired < 2 ? '<div class="ha-badge">⚠️ +1 for HA</div>' : ''}
                 </div>
@@ -916,7 +925,7 @@ function renderSiteCard(group) {
             <div class="site-card-details">
                 <div class="detail-item">
                     <span class="detail-label">Users</span>
-                    <span class="detail-value">${formatNumber(group.totalUsers || 0)}</span>
+                    <span class="detail-value">${escapeHtml(formatNumber(group.totalUsers || 0))}</span>
                 </div>
                 <div class="detail-item">
                     <span class="detail-label">Network I/O</span>
@@ -930,7 +939,7 @@ function renderSiteCard(group) {
                     <span class="detail-label">Limiting Factor</span>
                     <span class="detail-value">
                         <span class="limiting-factor ${limitingClass}">
-                            ${group.results ? group.results.limitingFactor : '-'}
+                            ${group.results ? escapeHtml(group.results.limitingFactor) : '-'}
                         </span>
                     </span>
                 </div>
@@ -981,7 +990,7 @@ function formatNumber(num) {
 }
 
 function escapeHtml(text) {
-    if (!text) return '';
+    if (text === undefined || text === null) return '';
     return String(text)
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
